@@ -36,7 +36,7 @@ def start_device_flow() -> dict:
         timeout=30,
     )
     if resp.status_code != 200:
-        raise GitHubAPIError(f"Device Flow 启动失败: {resp.text}", resp.status_code)
+        raise GitHubAPIError(f"启动授权失败: {resp.text}", resp.status_code)
 
     return resp.json()
 

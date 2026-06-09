@@ -232,42 +232,35 @@ class MainWindow:
         """开始推送流程"""
         # 直接从 Entry 获取值（备用方案）
         direct_entry_value = self.repo_name_entry.get()
-        print(f"[调试] folder_var = '{self.folder_var.get()}'")
-        print(f"[调试] repo_name_var = '{self.repo_name_var.get()}'")
-        print(f"[调试] repo_name_entry.get() = '{direct_entry_value}'")
-        print(f"[调试] repo_mode = '{self.repo_mode.get()}'")
-        print(f"[调试] existing_repo_var = '{self.existing_repo_var.get()}'")
 
         # 验证输入
         folder = self.folder_var.get().strip()
         if not folder:
-            messagebox.showwarning("输入错误", "请选择项目文件夹")
+            messagebox.showwarning("提示", "请选择项目文件夹")
             return
         if not os.path.isdir(folder):
-            messagebox.showerror("路径错误", "选择的文件夹不存在")
+            messagebox.showerror("错误", "选择的文件夹不存在")
             return
 
         mode = self.repo_mode.get()
         commit_msg = self.commit_var.get().strip()
         if not commit_msg:
-            messagebox.showwarning("输入错误", "请填写提交信息")
+            messagebox.showwarning("提示", "请填写提交信息")
             return
 
         # 收集参数
         if mode == "new":
             # 直接从 Entry 获取（StringVar 有时在 Windows 上有问题）
             repo_name = self.repo_name_entry.get().strip()
-            self._log(f"[调试] 仓库模式={mode}, 名称='{repo_name}'")
             if not repo_name:
-                messagebox.showwarning("输入错误", "请填写仓库名称")
+                messagebox.showwarning("提示", "请填写仓库名称")
                 return
             is_private = self.repo_private_var.get()
             params = {"mode": "new", "name": repo_name, "private": is_private}
         else:
             existing_repo = self.existing_repo_entry.get().strip()
-            self._log(f"[调试] 仓库模式={mode}, 全名='{existing_repo}'")
             if not existing_repo or "/" not in existing_repo:
-                messagebox.showwarning("输入错误", "请填写仓库全名，格式: owner/repo")
+                messagebox.showwarning("提示", "请填写仓库全名，格式: 用户名/仓库名")
                 return
             params = {"mode": "existing", "full_name": existing_repo}
 
@@ -321,12 +314,12 @@ class MainWindow:
         self.pushing = False
         self.push_btn.config(state="normal", text="🚀 推送到 GitHub")
         self._log("─" * 36)
-        self._log("🎉 全部完成！项目已成功推送到 GitHub")
-        messagebox.showinfo("推送成功", "项目已成功上传到 GitHub！")
+        self._log("✅ 全部完成！项目已成功推送到 GitHub")
+        messagebox.showinfo("成功", "项目已成功上传到 GitHub！")
 
     def _push_error(self, message: str):
         """推送出错"""
         self.pushing = False
         self.push_btn.config(state="normal", text="🚀 推送到 GitHub")
         self._log(f"❌ 错误: {message}")
-        messagebox.showerror("推送失败", message)
+        messagebox.showerror("失败", message)

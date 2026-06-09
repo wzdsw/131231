@@ -62,10 +62,9 @@ def get_git_executable() -> str:
     exe = _find_git_executable()
     if exe is None:
         raise RuntimeError(
-            "找不到 Git！请安装 Git for Windows：\n"
+            "找不到 Git！请安装 Git：\n"
             "https://git-scm.com/download/win\n\n"
-            "或者从这里下载 Portable Git 并放到 exe 同目录的 git/ 文件夹下：\n"
-            "https://github.com/git-for-windows/git/releases"
+            "安装后重启程序再试。"
         )
     return exe
 
@@ -104,7 +103,7 @@ class GitOperator:
         self._progress("init", "检查 Git 仓库...")
         try:
             self.repo = self._Repo(self.folder)
-            self._progress("init", "已是 Git 仓库，跳过初始化")
+            self._progress("init", "已是 Git 仓库")
         except self._InvalidGitRepositoryError:
             self.repo = self._Repo.init(self.folder, initial_branch="main")
             self._progress("init", "Git 仓库初始化完成")
@@ -121,15 +120,10 @@ class GitOperator:
         """添加所有文件到暂存区"""
         self._progress("add", "添加文件...")
         try:
-            # 获取未跟踪文件列表用于调试
-            untracked = self.repo.untracked_files
-            self._progress("add", f"发现 {len(untracked)} 个未跟踪文件: {untracked[:5]}...")
             self.repo.git.add(A=True)
-            self._progress("add", "文件已添加到暂存区")
+            self._progress("add", "文件已添加")
         except Exception as e:
-            import traceback
-            self._progress("add", f"添加文件失败: {e}")
-            traceback.print_exc()
+            self._progress("add", f"添加失败: {e}")
             raise
 
     def commit(self, message: str):
@@ -137,7 +131,7 @@ class GitOperator:
         self._progress("commit", "提交更改...")
         if self.repo.head.is_valid():
             if not self.repo.is_dirty() and not self.repo.untracked_files:
-                self._progress("commit", "没有新的更改需要提交")
+                self._progress("commit", "没有新更改")
                 return False
         try:
             self.repo.index.commit(message)
@@ -145,7 +139,7 @@ class GitOperator:
             return True
         except self._GitCommandError as e:
             if "nothing to commit" in str(e):
-                self._progress("commit", "没有新的更改需要提交")
+                self._progress("commit", "没有新更改")
                 return False
             raise
 
@@ -156,12 +150,12 @@ class GitOperator:
             origin = self.repo.remote("origin")
             if origin.url != remote_url:
                 origin.set_url(remote_url)
-                self._progress("remote", f"已更新 remote origin")
+                self._progress("remote", "已更新远程地址")
             else:
                 self._progress("remote", "远程仓库已配置")
         except ValueError:
             self.repo.create_remote("origin", remote_url)
-            self._progress("remote", "已添加 remote origin")
+            self._progress("remote", "已添加远程地址")
 
     def push(self):
         """推送到远程"""
@@ -172,21 +166,19 @@ class GitOperator:
 
             origin = self.repo.remote("origin")
             origin.push(refspec="main:main", set_upstream=True)
-            self._progress("push", "推送成功！✓")
+            self._progress("push", "推送成功！")
         except self._GitCommandError as e:
             error_msg = str(e)
             if "rejected" in error_msg or "non-fast-forward" in error_msg:
                 raise RuntimeError(
-                    "推送被拒绝：远程仓库有本地没有的提交。\n"
-                    "请在 GitHub 网页端确认仓库是否为空，\n"
-                    "或使用已有仓库选项。"
+                    "推送失败：远程仓库有新内容。\n"
+                    "请先在 GitHub 网页上查看仓库状态。"
                 )
             raise RuntimeError(f"推送失败: {error_msg}")
 
     def run_full_push(self, remote_url: str, commit_message: str):
         """执行完整的推送流程"""
         try:
-            self._progress("init", "开始执行推送流程...")
             self.init_repo()
             self.ensure_gitignore()
             self.add_all()
@@ -196,5 +188,6 @@ class GitOperator:
             return True
         except Exception as e:
             import traceback
-            self._progress("error", f"详细错误: {traceback.format_exc()}")
+            error_detail = traceback.format_exc()
+            self._progress("error", f"错误详情: {error_detail}")
             raise
