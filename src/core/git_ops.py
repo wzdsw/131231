@@ -165,8 +165,37 @@ class GitOperator:
                 self.repo.git.branch("-M", "main")
 
             origin = self.repo.remote("origin")
-            origin.push(refspec="main:main", set_upstream=True)
-            self._progress("push", "推送成功！")
+
+            # 尝试推送，如果失败则尝试使用代理设置
+            try:
+                origin.push(refspec="main:main", set_upstream=True)
+                self._progress("push", "推送成功！")
+            except self._GitCommandError as e:
+                error_msg = str(e)
+                # 如果是网络连接问题，尝试配置代理
+                if "Connection was reset" in error_msg or "Couldn't connect" in error_msg or "Failed to connect" in error_msg:
+                    self._progress("push", "直连失败，尝试使用代理...")
+                    # 尝试常见的代理端口
+                    for proxy_port in [7890, 1080, 8080, 10809]:
+                        try:
+                            self.repo.git.config("--global", "http.proxy", f"http://127.0.0.1:{proxy_port}")
+                            self.repo.git.config("--global", "https.proxy", f"http://127.0.0.1:{proxy_port}")
+                            origin.push(refspec="main:main", set_upstream=True)
+                            self._progress("push", f"推送成功！(使用代理端口 {proxy_port})")
+                            return
+                        except:
+                            continue
+                    # 清除代理设置
+                    self.repo.git.config("--global", "--unset", "http.proxy")
+                    self.repo.git.config("--global", "--unset", "https.proxy")
+                    raise RuntimeError(
+                        "网络连接失败，无法访问 GitHub。\n\n"
+                        "请尝试以下方法之一：\n"
+                        "1. 开启 VPN 或代理软件\n"
+                        "2. 配置系统代理后重试\n"
+                        "3. 使用其他网络环境"
+                    )
+                raise RuntimeError(f"推送失败: {error_msg}")
         except self._GitCommandError as e:
             error_msg = str(e)
             if "rejected" in error_msg or "non-fast-forward" in error_msg:
