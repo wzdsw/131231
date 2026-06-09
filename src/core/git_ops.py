@@ -185,10 +185,16 @@ class GitOperator:
 
     def run_full_push(self, remote_url: str, commit_message: str):
         """执行完整的推送流程"""
-        self.init_repo()
-        self.ensure_gitignore()
-        self.add_all()
-        self.commit(commit_message)
-        self.set_remote(remote_url)
-        self.push()
-        return True
+        try:
+            self._progress("init", "开始执行推送流程...")
+            self.init_repo()
+            self.ensure_gitignore()
+            self.add_all()
+            self.commit(commit_message)
+            self.set_remote(remote_url)
+            self.push()
+            return True
+        except Exception as e:
+            import traceback
+            self._progress("error", f"详细错误: {traceback.format_exc()}")
+            raise
