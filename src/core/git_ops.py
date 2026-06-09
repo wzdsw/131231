@@ -72,13 +72,15 @@ def get_git_executable() -> str:
 class GitOperator:
     """封装一次完整的 Git 推送流程"""
 
-    def __init__(self, folder_path: str, on_progress=None):
+    def __init__(self, folder_path: str, on_progress=None, proxy_url: str = None):
         """
         folder_path: 项目文件夹路径
         on_progress: 回调 (step: str, detail: str) -> None
+        proxy_url: Git 代理地址（如 http://127.0.0.1:7890）
         """
         self.folder = folder_path
         self.on_progress = on_progress or (lambda *_: None)
+        self.proxy_url = proxy_url
         self.git_exe = get_git_executable()
         self.repo = None  # 延迟创建
 
@@ -160,48 +162,35 @@ class GitOperator:
     def push(self):
         """推送到远程"""
         self._progress("push", "正在推送...")
+
+        # 如果有代理，先配置 Git 代理
+        if self.proxy_url:
+            self._progress("push", f"配置代理: {self.proxy_url}")
+            self.repo.git.config("--local", "http.proxy", self.proxy_url)
+            self.repo.git.config("--local", "https.proxy", self.proxy_url)
+
         try:
             if self.repo.active_branch.name != "main":
                 self.repo.git.branch("-M", "main")
 
             origin = self.repo.remote("origin")
-
-            # 尝试推送，如果失败则尝试使用代理设置
-            try:
-                origin.push(refspec="main:main", set_upstream=True)
-                self._progress("push", "推送成功！")
-            except self._GitCommandError as e:
-                error_msg = str(e)
-                # 如果是网络连接问题，尝试配置代理
-                if "Connection was reset" in error_msg or "Couldn't connect" in error_msg or "Failed to connect" in error_msg:
-                    self._progress("push", "直连失败，尝试使用代理...")
-                    # 尝试常见的代理端口
-                    for proxy_port in [7890, 1080, 8080, 10809]:
-                        try:
-                            self.repo.git.config("--global", "http.proxy", f"http://127.0.0.1:{proxy_port}")
-                            self.repo.git.config("--global", "https.proxy", f"http://127.0.0.1:{proxy_port}")
-                            origin.push(refspec="main:main", set_upstream=True)
-                            self._progress("push", f"推送成功！(使用代理端口 {proxy_port})")
-                            return
-                        except:
-                            continue
-                    # 清除代理设置
-                    self.repo.git.config("--global", "--unset", "http.proxy")
-                    self.repo.git.config("--global", "--unset", "https.proxy")
-                    raise RuntimeError(
-                        "网络连接失败，无法访问 GitHub。\n\n"
-                        "请尝试以下方法之一：\n"
-                        "1. 开启 VPN 或代理软件\n"
-                        "2. 配置系统代理后重试\n"
-                        "3. 使用其他网络环境"
-                    )
-                raise RuntimeError(f"推送失败: {error_msg}")
+            origin.push(refspec="main:main", set_upstream=True)
+            self._progress("push", "推送成功！")
         except self._GitCommandError as e:
             error_msg = str(e)
             if "rejected" in error_msg or "non-fast-forward" in error_msg:
                 raise RuntimeError(
                     "推送失败：远程仓库有新内容。\n"
                     "请先在 GitHub 网页上查看仓库状态。"
+                )
+            # 网络错误提示
+            if "Connection was reset" in error_msg or "Couldn't connect" in error_msg or "Failed to connect" in error_msg:
+                raise RuntimeError(
+                    "网络连接失败，无法访问 GitHub。\n\n"
+                    "请尝试以下方法之一：\n"
+                    "1. 开启 VPN 或代理软件，然后在界面中勾选「启用 Git 代理」\n"
+                    "2. 使用其他网络环境\n"
+                    "3. 检查防火墙设置"
                 )
             raise RuntimeError(f"推送失败: {error_msg}")
 

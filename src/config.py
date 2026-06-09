@@ -4,6 +4,7 @@ import os
 # ─── 路径 ─────────────────────────────────────────────────────────────
 APP_DATA_DIR = os.path.join(os.environ.get("APPDATA", "."), "github-uploader")
 AUTH_FILE = os.path.join(APP_DATA_DIR, "auth.json")
+PROXY_FILE = os.path.join(APP_DATA_DIR, "proxy.txt")
 
 # ─── GitHub OAuth App Client ID ───────────────────────────────────────
 GITHUB_CLIENT_ID = ""  # 可在此硬编码默认值
@@ -19,6 +20,15 @@ def _load_client_id():
             cid = f.read().strip()
     return cid
 
+def _load_proxy() -> str:
+    """加载 Git 代理设置"""
+    proxy_file = os.path.join(APP_DATA_DIR, "proxy.txt")
+    if os.path.isfile(proxy_file):
+        with open(proxy_file, "r") as f:
+            return f.read().strip()
+    return ""
+
+GITHUB_PROXY_URL = _load_proxy()
 GITHUB_CLIENT_ID = _load_client_id()
 
 # ─── 镜像加速 ─────────────────────────────────────────────────────────

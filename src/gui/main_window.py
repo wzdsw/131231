@@ -111,13 +111,13 @@ class MainWindow:
         tk.Entry(commit_frame, textvariable=self.commit_var, width=55).pack()
 
         # ─── 镜像加速 ───
-        mirror_frame = tk.LabelFrame(self.window, text="🚀 网络加速（国内用户建议开启）", padx=10, pady=6)
+        mirror_frame = tk.LabelFrame(self.window, text="🚀 网络加速（API 加速）", padx=10, pady=6)
         mirror_frame.pack(fill="x", padx=20, pady=5)
 
         self.use_mirror_var = tk.BooleanVar(value=bool(config.GITHUB_MIRROR))
         self.mirror_check = tk.Checkbutton(
             mirror_frame,
-            text="启用镜像加速",
+            text="启用镜像加速（用于创建仓库等 API 操作）",
             variable=self.use_mirror_var,
             command=self._toggle_mirror,
             font=("Arial", 10),
@@ -132,6 +132,38 @@ class MainWindow:
             font=("Arial", 9), state="normal" if self.use_mirror_var.get() else "disabled"
         )
         self.mirror_entry.pack(fill="x", pady=(3, 0))
+
+        # ─── Git 代理设置 ───
+        proxy_frame = tk.LabelFrame(self.window, text="🔧 Git 代理（推送加速）", padx=10, pady=6)
+        proxy_frame.pack(fill="x", padx=20, pady=5)
+
+        # 加载已保存的代理设置
+        saved_proxy = ""
+        proxy_file = os.path.join(config.APP_DATA_DIR, "proxy.txt")
+        if os.path.isfile(proxy_file):
+            with open(proxy_file, "r") as f:
+                saved_proxy = f.read().strip()
+
+        self.use_proxy_var = tk.BooleanVar(value=bool(saved_proxy))
+        self.proxy_check = tk.Checkbutton(
+            proxy_frame,
+            text="启用 Git 代理（如果你开了 VPN/代理软件，勾选此项）",
+            variable=self.use_proxy_var,
+            command=self._toggle_proxy,
+            font=("Arial", 10),
+        )
+        self.proxy_check.pack(anchor="w")
+
+        proxy_row = tk.Frame(proxy_frame)
+        proxy_row.pack(fill="x", pady=(3, 0))
+
+        tk.Label(proxy_row, text="代理地址:", font=("Arial", 9)).pack(side="left")
+        self.proxy_url_var = tk.StringVar(value=saved_proxy or "http://127.0.0.1:7890")
+        self.proxy_entry = tk.Entry(
+            proxy_row, textvariable=self.proxy_url_var, width=30,
+            font=("Arial", 9), state="normal" if self.use_proxy_var.get() else "disabled"
+        )
+        self.proxy_entry.pack(side="left", padx=(5, 0))
 
         # ─── 推送按钮 ───
         self.push_btn = tk.Button(
@@ -192,6 +224,24 @@ class MainWindow:
             config.GITHUB_MIRROR = ""
         # 持久化
         self._save_mirror()
+
+    def _toggle_proxy(self):
+        """切换 Git 代理"""
+        enabled = self.use_proxy_var.get()
+        self.proxy_entry.config(state="normal" if enabled else "disabled")
+        # 更新 config 中的代理设置
+        if enabled:
+            config.GITHUB_PROXY_URL = self.proxy_url_var.get()
+        else:
+            config.GITHUB_PROXY_URL = ""
+        self._save_proxy()
+
+    def _save_proxy(self):
+        """保存代理设置到本地"""
+        proxy_file = os.path.join(config.APP_DATA_DIR, "proxy.txt")
+        os.makedirs(config.APP_DATA_DIR, exist_ok=True)
+        with open(proxy_file, "w") as f:
+            f.write(self.proxy_url_var.get().strip() if self.use_proxy_var.get() else "")
 
     def _save_mirror(self):
         """保存镜像设置到本地"""
@@ -290,12 +340,14 @@ class MainWindow:
         if mode == "new":
             self.window.after(0, lambda: self._log("创建 GitHub 仓库..."))
             repo = create_repo(params["name"], params["private"])
-            remote_url = config.apply_mirror(repo["clone_url"])
+            # 推送不能用镜像，必须用原始 GitHub URL
+            remote_url = repo["clone_url"]
             self.window.after(0, lambda: self._log(f"仓库已创建: {repo['html_url']}"))
         else:
             parts = params["full_name"].split("/")
             owner, repo_name = parts[0], parts[1]
-            remote_url = config.get_remote_url(owner, repo_name)
+            # 推送不能用镜像
+            remote_url = f"https://github.com/{owner}/{repo_name}.git"
             self.window.after(0, lambda: self._log(f"使用已有仓库: {params['full_name']}"))
 
         # ── Git 操作 ──
@@ -303,7 +355,8 @@ class MainWindow:
             icon = {"init": "📂", "gitignore": "📝", "add": "📦", "commit": "✅", "remote": "🔗", "push": "🚀"}.get(step, "○")
             self.window.after(0, lambda: self._log(f"{icon} {detail}"))
 
-        git_op = GitOperator(folder, on_progress=on_git_progress)
+        # 传递代理配置给 GitOperator
+        git_op = GitOperator(folder, on_progress=on_git_progress, proxy_url=config.GITHUB_PROXY_URL)
         git_op.run_full_push(remote_url, commit_msg)
 
         # ── 完成 ──
